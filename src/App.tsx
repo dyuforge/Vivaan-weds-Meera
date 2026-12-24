@@ -1,71 +1,50 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { defaultWeddingData, WeddingData, WeddingThemeId } from './data/weddingData';
-import { PalaceArchwayBox3D } from './components/PalaceArchwayBox3D';
-import { MainInvitationHero } from './components/MainInvitationHero';
-import { WeddingDetailsSection } from './components/WeddingDetailsSection';
-import { WeddingGallerySection } from './components/WeddingGallerySection';
-import { WeddingVideoSection } from './components/WeddingVideoSection';
-import { FooterSection } from './components/FooterSection';
+import { defaultWeddingData } from './data/weddingData';
+import { RomanticBotanicalCover } from './components/RomanticBotanicalCover';
+import { RomanticHero } from './components/RomanticHero';
+import { RomanticCoupleAndCountdown } from './components/RomanticCoupleAndCountdown';
+import { RomanticEvents } from './components/RomanticEvents';
+import { RomanticGalleryAndFilm } from './components/RomanticGalleryAndFilm';
+import { RomanticVenueFooter } from './components/RomanticVenueFooter';
 import { AudioController } from './components/AudioController';
 
 export function App() {
-  const [weddingData, setWeddingData] = useState<WeddingData>(defaultWeddingData);
-  const [activeTheme, setActiveTheme] = useState<WeddingThemeId>('emerald-mayura');
-  const [isGatesOpened, setIsGatesOpened] = useState<boolean>(false);
+  const [opened, setOpened] = useState(false);
 
-  const currentTheme = weddingData.themes[activeTheme];
+  const handleOpen = () => {
+    setOpened(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleReplay = () => {
+    setOpened(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
-    <div
-      className="relative min-h-screen w-full text-[#F4FBF7] transition-colors duration-700 overflow-x-hidden"
-      style={{ backgroundColor: currentTheme.primaryBg }}
-    >
+    <div className="min-h-screen w-full bg-[#FDF8F6] text-[#283B31] overflow-x-hidden">
       <AudioController />
       <AnimatePresence mode="wait">
-        {!isGatesOpened ? (
-          <PalaceArchwayBox3D
-            key="palace-gates-landing"
-            data={weddingData}
-            activeTheme={activeTheme}
-            onSelectTheme={setActiveTheme}
-            onOpenComplete={() => {
-              setIsGatesOpened(true);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-          />
+        {!opened ? (
+          <motion.div key="cover" exit={{ opacity: 0 }} transition={{ duration: 0.45 }}>
+            <RomanticBotanicalCover data={defaultWeddingData} onOpen={handleOpen} />
+          </motion.div>
         ) : (
           <motion.main
-            key="main-emerald-invitation"
+            key="main"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.85 }}
-            className="relative z-10"
+            transition={{ duration: 0.55 }}
           >
-            <MainInvitationHero
-              data={weddingData}
-              activeTheme={activeTheme}
-              onSelectTheme={setActiveTheme}
-              onReplayEnvelope={() => {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-                setIsGatesOpened(false);
-              }}
+            <RomanticHero data={defaultWeddingData} />
+            <RomanticCoupleAndCountdown data={defaultWeddingData} />
+            <RomanticEvents data={defaultWeddingData} />
+            <RomanticGalleryAndFilm
+              photos={defaultWeddingData.gallery}
+              video={defaultWeddingData.video}
             />
-            <WeddingDetailsSection data={weddingData} />
-            <WeddingGallerySection photos={weddingData.gallery} />
-            <WeddingVideoSection
-              video={weddingData.video}
-              coupleNames={`${weddingData.groom.firstName} & ${weddingData.bride.firstName}`}
-            />
-            <FooterSection
-              data={weddingData}
-              onUpdateData={setWeddingData}
-              onReplayEnvelope={() => {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-                setIsGatesOpened(false);
-              }}
-            />
+            <RomanticVenueFooter data={defaultWeddingData} onReplayCover={handleReplay} />
           </motion.main>
         )}
       </AnimatePresence>
