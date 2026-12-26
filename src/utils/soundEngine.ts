@@ -1,26 +1,12 @@
-class RoyalMayuraSoundEngine {
-  private ctx: AudioContext | null = null;
+// Traditional Indian Classical Raag Hamsadhwani Sitar & Bansuri Audio Engine
+// Synthesizes a rich loopable WAV track played via HTML5 <audio> for reliable instant playback on click.
+
+class EmeraldMayuraSoundEngine {
+  private audio: HTMLAudioElement | null = null;
+  private blobUrl: string | null = null;
   private isPlaying: boolean = false;
   private isMuted: boolean = false;
-  private melodyInterval: number | null = null;
-  private droneOscillators: OscillatorNode[] = [];
-  private masterGain: GainNode | null = null;
   private listeners: Set<() => void> = new Set();
-
-  private readonly hamsadhwaniNotes = [
-    311.13, 349.23, 392.00, 466.16, 587.33, 622.25, 698.46, 783.99,
-  ];
-
-  private readonly phrases = [
-    [0, 1, 2, 3, 2, 1, 0],
-    [2, 3, 4, 5, 4, 3, 2],
-    [0, 2, 3, 5, 6, 5, 4, 3],
-    [5, 4, 3, 2, 1, 2, 0],
-    [3, 4, 5, 7, 6, 5, 3],
-  ];
-
-  private phraseIndex = 0;
-  private noteInPhraseIndex = 0;
 
   public subscribe(listener: () => void) {
     this.listeners.add(listener);
@@ -33,21 +19,6 @@ class RoyalMayuraSoundEngine {
     this.listeners.forEach((fn) => fn());
   }
 
-  private initContext() {
-    if (!this.ctx) {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      this.ctx = new AudioCtx();
-      this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.isMuted ? 0 : 0.28;
-      this.masterGain.connect(this.ctx.destination);
-    }
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume();
-    }
-  }
-
   public getState() {
     return {
       isPlaying: this.isPlaying,
@@ -55,152 +26,134 @@ class RoyalMayuraSoundEngine {
     };
   }
 
-  public playPalaceGateOpenSound() {
-    try {
-      this.initContext();
-      if (!this.ctx || !this.masterGain || this.isMuted) return;
-      const now = this.ctx.currentTime;
-      const glissando = [311.13, 349.23, 392.0, 466.16, 587.33, 622.25, 783.99, 932.33];
-      glissando.forEach((freq, idx) => {
-        if (!this.ctx || !this.masterGain) return;
-        const startTime = now + 0.15 + idx * 0.095;
-        this.playSitarAndBansuriNote(freq, startTime, 2.5, 0.16, idx % 2 === 0);
+  private ensureAudio(): HTMLAudioElement {
+    if (!this.audio) {
+      this.blobUrl = this.buildHamsadhwaniWavUrl();
+      this.audio = new Audio(this.blobUrl);
+      this.audio.loop = true;
+      this.audio.volume = 0.75;
+      this.audio.muted = this.isMuted;
+      this.audio.addEventListener('play', () => {
+        this.isPlaying = true;
+        this.notify();
       });
-    } catch {
-      // Ignore
+      this.audio.addEventListener('pause', () => {
+        this.isPlaying = false;
+        this.notify();
+      });
     }
+    return this.audio;
+  }
+
+  private buildHamsadhwaniWavUrl(): string {
+    const sampleRate = 22050;
+    const durationSec = 14;
+    const numSamples = sampleRate * durationSec;
+    const buffer = new ArrayBuffer(44 + numSamples * 2);
+    const view = new DataView(buffer);
+
+    const writeString = (offset: number, str: string) => {
+      for (let i = 0; i < str.length; i++) {
+        view.setUint8(offset + i, str.charCodeAt(i));
+      }
+    };
+
+    writeString(0, 'RIFF');
+    view.setUint32(4, 36 + numSamples * 2, true);
+    writeString(8, 'WAVE');
+    writeString(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeString(36, 'data');
+    view.setUint32(40, numSamples * 2, true);
+
+    // Raag Hamsadhwani (Sa Re Ga Pa Ni Sa')
+    const scale = [261.63, 293.66, 329.63, 392.0, 493.88, 523.25];
+    const melody = [0, 1, 2, 3, 4, 5, 4, 3, 2, 1, 0, 2, 3, 5, 4, 3, 2, 3, 4, 5, 3, 2, 1, 0];
+    const noteDur = durationSec / melody.length;
+
+    for (let i = 0; i < numSamples; i++) {
+      const t = i / sampleRate;
+
+      // Tanpura drone (Sa + Pa)
+      const drone =
+        0.14 * Math.sin(2 * Math.PI * 130.81 * t) +
+        0.09 * Math.sin(2 * Math.PI * 196.0 * t) +
+        0.06 * Math.sin(2 * Math.PI * 261.63 * t);
+
+      // Sitar & Bansuri melody
+      const noteIdx = Math.min(melody.length - 1, Math.floor(t / noteDur));
+      const localT = t - noteIdx * noteDur;
+      const freq = scale[melody[noteIdx]];
+      const env = Math.min(1, localT / 0.03) * Math.exp(-localT * 3.0);
+      const sitar =
+        0.38 *
+        env *
+        (0.75 * Math.sin(2 * Math.PI * freq * t) +
+          0.25 * Math.sin(2 * Math.PI * freq * 2 * t));
+
+      let loopFade = 1;
+      if (t < 0.08) loopFade = t / 0.08;
+      else if (t > durationSec - 0.08) loopFade = (durationSec - t) / 0.08;
+
+      const sample = Math.max(-1, Math.min(1, (drone + sitar) * loopFade));
+      view.setInt16(44 + i * 2, Math.floor(sample * 32767), true);
+    }
+
+    const blob = new Blob([buffer], { type: 'audio/wav' });
+    return URL.createObjectURL(blob);
+  }
+
+  public playCasketOpenSound() {
+    this.startMusic();
+  }
+
+  public playTempleBellChime() {
+    this.startMusic();
   }
 
   public playLotusLampChime() {
-    try {
-      this.initContext();
-      if (!this.ctx || !this.masterGain || this.isMuted) return;
-      const now = this.ctx.currentTime;
-      const bellFreq = 1244.5;
-      this.playSitarAndBansuriNote(bellFreq, now, 2.1, 0.14, false);
-      this.playSitarAndBansuriNote(bellFreq * 1.5, now + 0.04, 1.5, 0.07, false);
-    } catch {
-      // Ignore
-    }
+    this.startMusic();
   }
 
-  private playSitarAndBansuriNote(
-    freq: number,
-    startTime: number,
-    duration: number,
-    volume = 0.13,
-    withBansuriSustain = false
-  ) {
-    if (!this.ctx || !this.masterGain) return;
-    const sitarOsc = this.ctx.createOscillator();
-    const jawariOsc = this.ctx.createOscillator();
-    const noteGain = this.ctx.createGain();
-
-    sitarOsc.type = 'triangle';
-    jawariOsc.type = 'sine';
-    sitarOsc.frequency.setValueAtTime(freq, startTime);
-    jawariOsc.frequency.setValueAtTime(freq * 2, startTime);
-
-    noteGain.gain.setValueAtTime(0.001, startTime);
-    noteGain.gain.linearRampToValueAtTime(volume, startTime + 0.03);
-    noteGain.gain.exponentialRampToValueAtTime(0.0008, startTime + duration);
-
-    const jawariGain = this.ctx.createGain();
-    jawariGain.gain.value = 0.28;
-
-    sitarOsc.connect(noteGain);
-    jawariOsc.connect(jawariGain);
-    jawariGain.connect(noteGain);
-    noteGain.connect(this.masterGain);
-
-    sitarOsc.start(startTime);
-    jawariOsc.start(startTime);
-    sitarOsc.stop(startTime + duration);
-    jawariOsc.stop(startTime + duration);
-
-    if (withBansuriSustain) {
-      const fluteOsc = this.ctx.createOscillator();
-      const fluteGain = this.ctx.createGain();
-      fluteOsc.type = 'sine';
-      fluteOsc.frequency.setValueAtTime(freq, startTime + 0.1);
-      fluteGain.gain.setValueAtTime(0.0005, startTime + 0.1);
-      fluteGain.gain.linearRampToValueAtTime(volume * 0.45, startTime + 0.45);
-      fluteGain.gain.exponentialRampToValueAtTime(0.0008, startTime + duration + 0.3);
-      fluteOsc.connect(fluteGain);
-      fluteGain.connect(this.masterGain);
-      fluteOsc.start(startTime + 0.1);
-      fluteOsc.stop(startTime + duration + 0.35);
-    }
-  }
-
-  private startTanpuraDrone() {
-    if (!this.ctx || !this.masterGain) return;
-    this.stopTanpuraDrone();
-    const droneFreqs = [155.56, 233.08, 311.13];
-    droneFreqs.forEach((freq, i) => {
-      if (!this.ctx || !this.masterGain) return;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = freq;
-      gain.gain.value = i === 0 ? 0.048 : 0.028;
-      osc.connect(gain);
-      gain.connect(this.masterGain);
-      osc.start();
-      this.droneOscillators.push(osc);
-    });
-  }
-
-  private stopTanpuraDrone() {
-    this.droneOscillators.forEach((osc) => {
-      try {
-        osc.stop();
-        osc.disconnect();
-      } catch {
-        // Ignore
-      }
-    });
-    this.droneOscillators = [];
+  public playPalaceGateOpenSound() {
+    this.startMusic();
   }
 
   public startMusic() {
     try {
-      this.initContext();
-      if (this.isPlaying) return;
-      this.isPlaying = true;
-      this.startTanpuraDrone();
-      if (this.ctx) {
-        const now = this.ctx.currentTime;
-        this.playSitarAndBansuriNote(311.13, now, 2.4, 0.13, true);
-        this.playSitarAndBansuriNote(466.16, now + 0.22, 2.4, 0.11, false);
+      const audio = this.ensureAudio();
+      audio.muted = this.isMuted;
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+          .then(() => {
+            this.isPlaying = true;
+            this.notify();
+          })
+          .catch(() => {
+            this.isPlaying = false;
+            this.notify();
+          });
+      } else {
+        this.isPlaying = true;
+        this.notify();
       }
-      this.melodyInterval = window.setInterval(() => {
-        if (!this.ctx || !this.isPlaying || this.isMuted) return;
-        const currentPhrase = this.phrases[this.phraseIndex % this.phrases.length];
-        const noteIdx = currentPhrase[this.noteInPhraseIndex % currentPhrase.length];
-        const freq = this.hamsadhwaniNotes[noteIdx];
-        const now = this.ctx.currentTime;
-        const useFlute = this.noteInPhraseIndex % 2 === 0;
-        this.playSitarAndBansuriNote(freq, now, 2.0, 0.11, useFlute);
-        this.noteInPhraseIndex++;
-        if (this.noteInPhraseIndex >= currentPhrase.length) {
-          this.noteInPhraseIndex = 0;
-          this.phraseIndex++;
-        }
-      }, 920);
-      this.notify();
     } catch {
-      // Ignore
+      // Ignore playback errors
     }
   }
 
   public pauseMusic() {
-    this.isPlaying = false;
-    if (this.melodyInterval !== null) {
-      clearInterval(this.melodyInterval);
-      this.melodyInterval = null;
+    if (this.audio) {
+      this.audio.pause();
     }
-    this.stopTanpuraDrone();
+    this.isPlaying = false;
     this.notify();
   }
 
@@ -214,11 +167,11 @@ class RoyalMayuraSoundEngine {
 
   public toggleMute() {
     this.isMuted = !this.isMuted;
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setValueAtTime(this.isMuted ? 0 : 0.28, this.ctx.currentTime);
+    if (this.audio) {
+      this.audio.muted = this.isMuted;
     }
     this.notify();
   }
 }
 
-export const soundEngine = new RoyalMayuraSoundEngine();
+export const soundEngine = new EmeraldMayuraSoundEngine();

@@ -5,14 +5,15 @@ import { RomanticBotanicalCover } from './components/RomanticBotanicalCover';
 import { RomanticHero } from './components/RomanticHero';
 import { RomanticCoupleAndCountdown } from './components/RomanticCoupleAndCountdown';
 import { RomanticEvents } from './components/RomanticEvents';
-import { RomanticGalleryAndFilm } from './components/RomanticGalleryAndFilm';
 import { RomanticVenueFooter } from './components/RomanticVenueFooter';
 import { AudioController } from './components/AudioController';
+import { soundEngine } from './utils/soundEngine';
 
 export function App() {
   const [opened, setOpened] = useState(false);
 
   const handleOpen = () => {
+    soundEngine.startMusic();
     setOpened(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -40,10 +41,6 @@ export function App() {
             <RomanticHero data={defaultWeddingData} />
             <RomanticCoupleAndCountdown data={defaultWeddingData} />
             <RomanticEvents data={defaultWeddingData} />
-            <RomanticGalleryAndFilm
-              photos={defaultWeddingData.gallery}
-              video={defaultWeddingData.video}
-            />
             <RomanticVenueFooter data={defaultWeddingData} onReplayCover={handleReplay} />
           </motion.main>
         )}
